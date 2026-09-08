@@ -1,0 +1,793 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Conan: Hall of Volta (1984 Retro Tribute)</title>
+    <style>
+        * {
+            box-sizing: border-box;
+            user-select: none;
+        }
+        body {
+            background-color: #0d0d12;
+            color: #d1b88a;
+            font-family: 'Courier New', Courier, monospace;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            min-height: 100vh;
+            margin: 0;
+            padding: 10px;
+        }
+        h1 {
+            color: #e27b38;
+            text-shadow: 2px 2px #000;
+            margin: 5px 0;
+            font-size: 22px;
+            letter-spacing: 2px;
+            text-align: center;
+        }
+        .subtitle {
+            font-size: 12px;
+            color: #8fa1b3;
+            margin-bottom: 10px;
+            text-align: center;
+        }
+        #game-container {
+            position: relative;
+            border: 4px solid #5a3d28;
+            box-shadow: 0 0 25px rgba(0, 0, 0, 0.9), 0 0 10px rgba(226, 123, 56, 0.3);
+            background: #000;
+        }
+        canvas {
+            display: block;
+            image-rendering: pixelated;
+            image-rendering: crisp-edges;
+            background-color: #141013;
+        }
+        /* CRT 復古掃描線效果 */
+        .scanlines {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background: linear-gradient(rgba(18, 16, 16, 0) 50%, rgba(0, 0, 0, 0.3) 50%);
+            background-size: 100% 4px;
+            pointer-events: none;
+        }
+        .instructions {
+            margin-top: 10px;
+            background: #1c1512;
+            padding: 8px 16px;
+            border: 1px solid #4a3424;
+            border-radius: 4px;
+            font-size: 13px;
+            max-width: 640px;
+            line-height: 1.5;
+            color: #cbb494;
+        }
+        .keys {
+            color: #ffbe53;
+            font-weight: bold;
+        }
+    </style>
+</head>
+<body>
+
+    <h1>CONAN : HALL OF VOLTA</h1>
+    <div class="subtitle">1984 Datasoft 經典致敬版 (Apple II / C64 Style)</div>
+
+    <div id="game-container">
+        <canvas id="gameCanvas" width="480" height="300"></canvas>
+        <div class="scanlines"></div>
+    </div>
+
+    <div class="instructions">
+        <div><strong>【操作方式】</strong></div>
+        <div>移動：<span class="keys">A / D</span> 或 <span class="keys">← / →</span> 方向鍵</div>
+        <div>跳躍：<span class="keys">W</span> 或 <span class="keys">↑</span> 或 <span class="keys">空白鍵 (Space)</span></div>
+        <div>投擲飛刃/迴旋刀：<span class="keys">J</span> 或 <span class="keys">X</span></div>
+        <div>重新開始：按 <span class="keys">R</span> 鍵</div>
+    </div>
+
+    <script>
+        // --- 簡易 8-Bit Web Audio 音效產生器 ---
+        const AudioCtx = window.AudioContext || window.webkitAudioContext;
+        let audioCtx = null;
+
+        function initAudio() {
+            if (!audioCtx) audioCtx = new AudioCtx();
+            if (audioCtx.state === 'suspended') audioCtx.resume();
+        }
+
+        function playBeep(freq, type, duration, slideFreq = null) {
+            if (!audioCtx) return;
+            try {
+                const osc = audioCtx.createOscillator();
+                const gain = audioCtx.createGain();
+                osc.type = type;
+                osc.frequency.setValueAtTime(freq, audioCtx.currentTime);
+                if (slideFreq) {
+                    osc.frequency.exponentialRampToValueAtTime(slideFreq, audioCtx.currentTime + duration);
+                }
+                gain.gain.setValueAtTime(0.12, audioCtx.currentTime);
+                gain.gain.exponentialRampToValueAtTime(0.01, audioCtx.currentTime + duration);
+                osc.connect(gain);
+                gain.connect(audioCtx.destination);
+                osc.start();
+                osc.stop(audioCtx.currentTime + duration);
+            } catch (e) {}
+        }
+
+        const SFX = {
+            jump: () => playBeep(180, 'square', 0.12, 360),
+            throw: () => playBeep(450, 'sawtooth', 0.1, 150),
+            hit: () => playBeep(100, 'triangle', 0.15, 40),
+            key: () => {
+                playBeep(400, 'square', 0.08);
+                setTimeout(() => playBeep(600, 'square', 0.1), 80);
+                setTimeout(() => playBeep(800, 'square', 0.15), 160);
+            },
+            win: () => {
+                playBeep(300, 'square', 0.1);
+                setTimeout(() => playBeep(400, 'square', 0.1), 120);
+                setTimeout(() => playBeep(500, 'square', 0.1), 240);
+                setTimeout(() => playBeep(650, 'square', 0.3), 360);
+            },
+            death: () => playBeep(250, 'sawtooth', 0.4, 50)
+        };
+
+        // --- 畫布與遊戲基礎參數 ---
+        const canvas = document.getElementById('gameCanvas');
+        const ctx = canvas.getContext('2d');
+        const W = canvas.width;
+        const H = canvas.height;
+
+        // 鍵盤狀態
+        const keys = {};
+        window.addEventListener('keydown', e => {
+            initAudio();
+            keys[e.code] = true;
+            if (['Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(e.code)) {
+                e.preventDefault();
+            }
+            if ((e.code === 'KeyJ' || e.code === 'KeyX') && gameState === 'PLAYING') {
+                conan.throwWeapon();
+            }
+            if (e.code === 'KeyR' && (gameState === 'GAMEOVER' || gameState === 'VICTORY')) {
+                resetGame();
+            }
+        });
+        window.addEventListener('keyup', e => {
+            keys[e.code] = false;
+        });
+
+        // 遊戲狀態
+        let gameState = 'PLAYING'; // PLAYING, GAMEOVER, VICTORY
+        let currentRoom = 1;
+        let score = 0;
+        let lives = 3;
+
+        // 地形方塊定義
+        let platforms = [];
+        let hazards = [];
+        let bats = [];
+        let keyItem = null;
+        let exitDoor = null;
+        let volta = null;
+        let enemyProjectiles = [];
+
+        // 玩家（柯南）定義
+        const conan = {
+            x: 40,
+            y: 200,
+            w: 18,
+            h: 30,
+            vx: 0,
+            vy: 0,
+            speed: 2.2,
+            jumpPower: -7.0,
+            grounded: false,
+            dir: 1, // 1: 右, -1: 左
+            hasKey: false,
+            animTimer: 0,
+
+            reset(x, y) {
+                this.x = x;
+                this.y = y;
+                this.vx = 0;
+                this.vy = 0;
+                this.grounded = false;
+                this.dir = 1;
+            },
+
+            throwWeapon() {
+                if (weapons.length < 2) {
+                    weapons.push(new Weapon(this.x + (this.dir > 0 ? this.w : 0), this.y + 12, this.dir));
+                    SFX.throw();
+                }
+            },
+
+            update() {
+                // 水平移動
+                if (keys['KeyA'] || keys['ArrowLeft']) {
+                    this.vx = -this.speed;
+                    this.dir = -1;
+                } else if (keys['KeyD'] || keys['ArrowRight']) {
+                    this.vx = this.speed;
+                    this.dir = 1;
+                } else {
+                    this.vx = 0;
+                }
+
+                // 跳躍
+                if ((keys['KeyW'] || keys['ArrowUp'] || keys['Space']) && this.grounded) {
+                    this.vy = this.jumpPower;
+                    this.grounded = false;
+                    SFX.jump();
+                }
+
+                // 重力
+                this.vy += 0.32;
+                if (this.vy > 8) this.vy = 8;
+
+                // X軸碰撞
+                this.x += this.vx;
+                for (let p of platforms) {
+                    if (checkRect(this, p)) {
+                        if (this.vx > 0) this.x = p.x - this.w;
+                        if (this.vx < 0) this.x = p.x + p.w;
+                    }
+                }
+
+                // Y軸碰撞
+                this.y += this.vy;
+                this.grounded = false;
+                for (let p of platforms) {
+                    if (checkRect(this, p)) {
+                        if (this.vy > 0) {
+                            this.y = p.y - this.h;
+                            this.vy = 0;
+                            this.grounded = true;
+                        } else if (this.vy < 0) {
+                            this.y = p.y + p.h;
+                            this.vy = 0;
+                        }
+                    }
+                }
+
+                // 邊界防護
+                if (this.x < 0) this.x = 0;
+                if (this.x + this.w > W) this.x = W - this.w;
+                if (this.y > H) killConan();
+
+                if (this.vx !== 0 && this.grounded) {
+                    this.animTimer += 0.15;
+                }
+            },
+
+            draw() {
+                ctx.save();
+                ctx.translate(Math.round(this.x), Math.round(this.y));
+
+                // 柯南像素風剪影 (8-bit 野蠻人)
+                // 膚色: #c88a58, 頭髮/腰帶: #3d2414, 褲襠: #843c16, 頭帶: #a62b2b
+                // 頭部 & 頭帶
+                ctx.fillStyle = '#c88a58';
+                ctx.fillRect(4, 2, 10, 8);
+                ctx.fillStyle = '#3d2414';
+                ctx.fillRect(3, 0, 12, 4); // 頭髮
+                ctx.fillStyle = '#a62b2b';
+                ctx.fillRect(3, 4, 12, 2); // 紅色頭帶
+
+                // 臉部朝向眼睛
+                ctx.fillStyle = '#000';
+                if (this.dir === 1) ctx.fillRect(11, 5, 2, 2);
+                else ctx.fillRect(5, 5, 2, 2);
+
+                // 赤裸上身肌肉
+                ctx.fillStyle = '#c88a58';
+                ctx.fillRect(3, 10, 12, 10);
+                ctx.fillStyle = '#9e673a';
+                ctx.fillRect(7, 12, 4, 6); // 胸腹腹肌陰影
+
+                // 皮腰帶與戰袍短裙
+                ctx.fillStyle = '#3d2414';
+                ctx.fillRect(3, 20, 12, 3);
+                ctx.fillStyle = '#843c16';
+                ctx.fillRect(4, 23, 10, 3);
+
+                // 雙腳 (走路動作)
+                const step = Math.sin(this.animTimer) * 3;
+                ctx.fillStyle = '#c88a58';
+                ctx.fillRect(4, 26, 3, 3 + (this.grounded ? step : 0));
+                ctx.fillRect(11, 26, 3, 3 - (this.grounded ? step : 0));
+                // 皮靴
+                ctx.fillStyle = '#3d2414';
+                ctx.fillRect(3, 28, 4, 2);
+                ctx.fillRect(11, 28, 4, 2);
+
+                ctx.restore();
+            }
+        };
+
+        // 柯南投擲武器 (迴旋刀/飛劍)
+        let weapons = [];
+        class Weapon {
+            constructor(x, y, dir) {
+                this.x = x;
+                this.y = y;
+                this.w = 10;
+                this.h = 4;
+                this.dir = dir;
+                this.vx = dir * 4.5;
+                this.dist = 0;
+                this.maxDist = 170;
+                this.returning = false;
+                this.angle = 0;
+            }
+            update() {
+                this.x += this.vx;
+                this.dist += Math.abs(this.vx);
+                this.angle += 0.4;
+
+                if (!this.returning && this.dist >= this.maxDist) {
+                    this.returning = true;
+                    this.vx = -this.vx;
+                }
+            }
+            draw() {
+                ctx.save();
+                ctx.translate(this.x + this.w / 2, this.y + this.h / 2);
+                ctx.rotate(this.angle);
+                ctx.fillStyle = '#e0f4ff'; // 亮銀鋼刃
+                ctx.fillRect(-6, -2, 12, 4);
+                ctx.fillStyle = '#aa4400';
+                ctx.fillRect(-2, -2, 4, 4);
+                ctx.restore();
+            }
+        }
+
+        // 蝙蝠怪
+        class Bat {
+            constructor(x, y, range) {
+                this.baseX = x;
+                this.x = x;
+                this.y = y;
+                this.w = 16;
+                this.h = 10;
+                this.range = range;
+                this.timer = Math.random() * Math.PI * 2;
+            }
+            update() {
+                this.timer += 0.05;
+                this.x = this.baseX + Math.sin(this.timer) * this.range;
+                this.y += Math.cos(this.timer * 2) * 0.8;
+            }
+            draw() {
+                ctx.fillStyle = '#9e46a6';
+                // 蝙蝠拍翅
+                let wingY = Math.sin(this.timer * 8) > 0 ? -3 : 3;
+                ctx.fillRect(this.x + 5, this.y + 2, 6, 6); // 身軀
+                ctx.fillRect(this.x, this.y + 2 + wingY, 5, 3); // 左翼
+                ctx.fillRect(this.x + 11, this.y + 2 + wingY, 5, 3); // 右翼
+                ctx.fillStyle = '#ff2020'; // 紅眼
+                ctx.fillRect(this.x + 6, this.y + 3, 1, 1);
+                ctx.fillRect(this.x + 9, this.y + 3, 1, 1);
+            }
+        }
+
+        // 大巫師 Volta (伏爾塔)
+        class VoltaBoss {
+            constructor(x, y) {
+                this.x = x;
+                this.y = y;
+                this.w = 22;
+                this.h = 36;
+                this.hp = 3;
+                this.timer = 0;
+                this.shootCooldown = 100;
+            }
+            update() {
+                this.timer += 0.04;
+                this.y = 70 + Math.sin(this.timer) * 35;
+                this.shootCooldown--;
+                if (this.shootCooldown <= 0) {
+                    this.shoot();
+                    this.shootCooldown = 110;
+                }
+            }
+            shoot() {
+                // 朝柯南發射火球/電球
+                let dx = (conan.x + conan.w / 2) - (this.x + this.w / 2);
+                let dy = (conan.y + conan.h / 2) - (this.y + this.h / 2);
+                let dist = Math.hypot(dx, dy);
+                if (dist === 0) return;
+                let spd = 2.4;
+                enemyProjectiles.push({
+                    x: this.x + 4,
+                    y: this.y + 16,
+                    vx: (dx / dist) * spd,
+                    vy: (dy / dist) * spd,
+                    radius: 5
+                });
+                playBeep(520, 'sine', 0.15, 200);
+            }
+            draw() {
+                ctx.save();
+                ctx.translate(this.x, this.y);
+                // 巫師長袍 (深紫/亮紫)
+                ctx.fillStyle = '#4c1e69';
+                ctx.fillRect(2, 8, 18, 28);
+                // 巫師兜帽
+                ctx.fillStyle = '#6e2b96';
+                ctx.fillRect(4, 2, 14, 12);
+                // 陰暗臉孔中的亮眼
+                ctx.fillStyle = '#0ff';
+                ctx.fillRect(7, 8, 3, 2);
+                ctx.fillRect(13, 8, 3, 2);
+                // 魔杖
+                ctx.fillStyle = '#ffd700';
+                ctx.fillRect(20, 0, 2, 34);
+                ctx.fillStyle = '#00ffcc';
+                ctx.fillRect(19, -3, 4, 4); // 杖頂寶石
+                ctx.restore();
+            }
+        }
+
+        // 碰撞偵測 AABB
+        function checkRect(r1, r2) {
+            return (
+                r1.x < r2.x + r2.w &&
+                r1.x + r1.w > r2.x &&
+                r1.y < r2.y + r2.h &&
+                r1.y + r1.h > r2.y
+            );
+        }
+
+        // --- 地圖與關卡初始化 ---
+        function loadRoom(roomNum) {
+            currentRoom = roomNum;
+            platforms = [];
+            hazards = [];
+            bats = [];
+            enemyProjectiles = [];
+            weapons = [];
+
+            // 外圍牆壁與地板
+            platforms.push({ x: 0, y: 0, w: 10, h: H }); // 左外壁
+            platforms.push({ x: W - 10, y: 0, w: 10, h: H }); // 右外壁
+            platforms.push({ x: 0, y: 0, w: W, h: 14 }); // 天花板
+
+            if (roomNum === 1) {
+                // Room 1: 外殿地牢 (The Hallway of Bats & Spikes)
+                platforms.push({ x: 0, y: 260, w: 160, h: 40 });
+                platforms.push({ x: 230, y: 260, w: 250, h: 40 });
+
+                // 尖刺陷阱陷落坑 (中間)
+                hazards.push({ x: 160, y: 285, w: 70, h: 15 });
+
+                // 浮動磚台
+                platforms.push({ x: 70, y: 200, w: 70, h: 12 });
+                platforms.push({ x: 190, y: 170, w: 80, h: 12 });
+                platforms.push({ x: 310, y: 140, w: 90, h: 12 });
+                platforms.push({ x: 140, y: 105, w: 80, h: 12 });
+
+                // 蝙蝠怪巡邏
+                bats.push(new Bat(200, 75, 45));
+                bats.push(new Bat(320, 175, 50));
+
+                // 金鑰
+                keyItem = { x: 165, y: 80, w: 12, h: 12, collected: false };
+
+                // 通往下一個房間的大門 (設在右上平台)
+                exitDoor = { x: 430, y: 215, w: 20, h: 45, locked: true };
+
+                conan.reset(30, 220);
+                conan.hasKey = false;
+            } else if (roomNum === 2) {
+                // Room 2: 伏爾塔巫師聖殿 (Volta's Inner Sanctum)
+                platforms.push({ x: 0, y: 260, w: W, h: 40 }); // 底層完整地面
+
+                // 兩側與中央祭壇跳台
+                platforms.push({ x: 60, y: 195, w: 75, h: 12 });
+                platforms.push({ x: W - 135, y: 195, w: 75, h: 12 });
+                platforms.push({ x: 190, y: 145, w: 100, h: 12 });
+
+                // 地面尖刺陷阱兩處
+                hazards.push({ x: 140, y: 252, w: 40, h: 8 });
+                hazards.push({ x: 300, y: 252, w: 40, h: 8 });
+
+                // 誕生魔王 Volta
+                volta = new VoltaBoss(380, 70);
+                conan.reset(30, 220);
+            }
+        }
+
+        function killConan() {
+            SFX.death();
+            lives--;
+            if (lives <= 0) {
+                gameState = 'GAMEOVER';
+            } else {
+                loadRoom(currentRoom);
+            }
+        }
+
+        function resetGame() {
+            score = 0;
+            lives = 3;
+            gameState = 'PLAYING';
+            loadRoom(1);
+        }
+
+        // --- 主更新邏輯 ---
+        function update() {
+            if (gameState !== 'PLAYING') return;
+
+            conan.update();
+
+            // 武器更新與碰撞
+            for (let i = weapons.length - 1; i >= 0; i--) {
+                let w = weapons[i];
+                w.update();
+
+                // 武器飛回柯南身邊回收
+                if (w.returning && checkRect(w, conan)) {
+                    weapons.splice(i, 1);
+                    continue;
+                }
+
+                // 武器打到邊界
+                if (w.x < 10 || w.x > W - 10) {
+                    if (!w.returning) {
+                        w.returning = true;
+                        w.vx = -w.vx;
+                    } else {
+                        weapons.splice(i, 1);
+                        continue;
+                    }
+                }
+
+                // 武器打中蝙蝠
+                for (let bIdx = bats.length - 1; bIdx >= 0; bIdx--) {
+                    if (checkRect(w, bats[bIdx])) {
+                        SFX.hit();
+                        bats.splice(bIdx, 1);
+                        score += 200;
+                        weapons.splice(i, 1);
+                        break;
+                    }
+                }
+
+                // 武器打中魔王 Volta
+                if (volta && checkRect(w, volta)) {
+                    SFX.hit();
+                    volta.hp--;
+                    score += 500;
+                    weapons.splice(i, 1);
+                    if (volta.hp <= 0) {
+                        SFX.win();
+                        gameState = 'VICTORY';
+                    }
+                }
+            }
+
+            // 蝙蝠移動與碰撞判定
+            for (let b of bats) {
+                b.update();
+                if (checkRect(conan, b)) {
+                    killConan();
+                    return;
+                }
+            }
+
+            // 陷阱檢測
+            for (let h of hazards) {
+                if (checkRect(conan, h)) {
+                    killConan();
+                    return;
+                }
+            }
+
+            // 房間 1：拾取鑰匙
+            if (currentRoom === 1 && keyItem && !keyItem.collected) {
+                if (checkRect(conan, keyItem)) {
+                    keyItem.collected = true;
+                    conan.hasKey = true;
+                    exitDoor.locked = false;
+                    score += 300;
+                    SFX.key();
+                }
+            }
+
+            // 房間 1：進門通往房間 2
+            if (currentRoom === 1 && exitDoor && !exitDoor.locked) {
+                if (checkRect(conan, exitDoor)) {
+                    SFX.key();
+                    loadRoom(2);
+                    return;
+                }
+            }
+
+            // 房間 2：Volta 魔王邏輯
+            if (currentRoom === 2 && volta) {
+                volta.update();
+
+                // 碰撞魔王自身
+                if (checkRect(conan, volta)) {
+                    killConan();
+                    return;
+                }
+
+                // 魔王火球更新
+                for (let i = enemyProjectiles.length - 1; i >= 0; i--) {
+                    let ep = enemyProjectiles[i];
+                    ep.x += ep.vx;
+                    ep.y += ep.vy;
+
+                    // 擊中柯南
+                    let pRect = { x: ep.x - ep.radius, y: ep.y - ep.radius, w: ep.radius * 2, h: ep.radius * 2 };
+                    if (checkRect(conan, pRect)) {
+                        enemyProjectiles.splice(i, 1);
+                        killConan();
+                        return;
+                    }
+
+                    // 飛出地圖外
+                    if (ep.x < 0 || ep.x > W || ep.y < 0 || ep.y > H) {
+                        enemyProjectiles.splice(i, 1);
+                    }
+                }
+            }
+        }
+
+        // --- 畫面繪製 ---
+        function draw() {
+            // 背景底色
+            ctx.fillStyle = '#100b14';
+            ctx.fillRect(0, 0, W, H);
+
+            // 繪製石磚平台
+            for (let p of platforms) {
+                // 磚石主體
+                ctx.fillStyle = '#422e20';
+                ctx.fillRect(p.x, p.y, p.w, p.h);
+                // 頂部高光
+                ctx.fillStyle = '#7a5839';
+                ctx.fillRect(p.x, p.y, p.w, 3);
+                // 復古磚縫紋路
+                ctx.fillStyle = '#22150c';
+                for (let bx = p.x; bx < p.x + p.w; bx += 18) {
+                    ctx.fillRect(bx, p.y + 3, 2, p.h - 3);
+                }
+            }
+
+            // 繪製陷阱尖刺
+            for (let h of hazards) {
+                ctx.fillStyle = '#a12c25';
+                for (let sx = h.x; sx < h.x + h.w; sx += 8) {
+                    ctx.beginPath();
+                    ctx.moveTo(sx, h.y + h.h);
+                    ctx.lineTo(sx + 4, h.y);
+                    ctx.lineTo(sx + 8, h.y + h.h);
+                    ctx.fill();
+                }
+            }
+
+            // 繪製第一關大門與鑰匙
+            if (currentRoom === 1) {
+                // 鑰匙
+                if (keyItem && !keyItem.collected) {
+                    ctx.fillStyle = '#ffd700';
+                    ctx.fillRect(keyItem.x + 2, keyItem.y, 8, 4);
+                    ctx.fillRect(keyItem.x + 4, keyItem.y + 4, 4, 8);
+                    ctx.fillRect(keyItem.x + 6, keyItem.y + 8, 4, 2);
+                }
+                // 傳送門
+                if (exitDoor) {
+                    ctx.fillStyle = exitDoor.locked ? '#572212' : '#23734a';
+                    ctx.fillRect(exitDoor.x, exitDoor.y, exitDoor.w, exitDoor.h);
+                    ctx.strokeStyle = '#e27b38';
+                    ctx.strokeRect(exitDoor.x, exitDoor.y, exitDoor.w, exitDoor.h);
+                    if (exitDoor.locked) {
+                        ctx.fillStyle = '#ffd700';
+                        ctx.fillRect(exitDoor.x + 8, exitDoor.y + 20, 4, 6); // 鎖孔
+                    }
+                }
+            }
+
+            // 繪製蝙蝠
+            for (let b of bats) b.draw();
+
+            // 繪製 Volta 魔王與其魔法彈
+            if (currentRoom === 2 && volta) {
+                volta.draw();
+
+                // 巫師血量條
+                ctx.fillStyle = '#fff';
+                ctx.font = '10px Courier New';
+                ctx.fillText(`VOLTA HP: ${volta.hp}`, volta.x - 10, volta.y - 8);
+
+                // 魔法火球
+                for (let ep of enemyProjectiles) {
+                    ctx.fillStyle = '#00ffff';
+                    ctx.beginPath();
+                    ctx.arc(ep.x, ep.y, ep.radius, 0, Math.PI * 2);
+                    ctx.fill();
+                    ctx.fillStyle = '#ffffff';
+                    ctx.beginPath();
+                    ctx.arc(ep.x, ep.y, ep.radius / 2, 0, Math.PI * 2);
+                    ctx.fill();
+                }
+            }
+
+            // 繪製飛刀/迴旋鏢武器
+            for (let w of weapons) w.draw();
+
+            // 繪製主角柯南
+            conan.draw();
+
+            // --- 頂部復古 HUD 資訊欄 ---
+            ctx.fillStyle = '#000';
+            ctx.fillRect(0, 0, W, 22);
+            ctx.fillStyle = '#e27b38';
+            ctx.font = 'bold 12px Courier New';
+            ctx.fillText(`CONAN`, 14, 15);
+
+            ctx.fillStyle = '#fff';
+            ctx.fillText(`SCORE:${score.toString().padStart(5, '0')}`, 100, 15);
+            ctx.fillText(`LIVES:${lives}`, 230, 15);
+            ctx.fillText(`ROOM:${currentRoom}/2`, 320, 15);
+            if (currentRoom === 1) {
+                ctx.fillStyle = conan.hasKey ? '#3bf268' : '#888';
+                ctx.fillText(`KEY:${conan.hasKey ? 'YES' : 'NO'}`, 410, 15);
+            }
+
+            // 遊戲結束畫面
+            if (gameState === 'GAMEOVER') {
+                ctx.fillStyle = 'rgba(0,0,0,0.82)';
+                ctx.fillRect(0, 0, W, H);
+                ctx.fillStyle = '#ff2b2b';
+                ctx.font = 'bold 24px Courier New';
+                ctx.textAlign = 'center';
+                ctx.fillText('CONAN HAS FALLEN!', W / 2, H / 2 - 10);
+                ctx.font = '14px Courier New';
+                ctx.fillStyle = '#eee';
+                ctx.fillText('按 [R] 鍵重新挑戰神殿', W / 2, H / 2 + 25);
+                ctx.textAlign = 'left';
+            }
+
+            // 勝利破關畫面
+            if (gameState === 'VICTORY') {
+                ctx.fillStyle = 'rgba(10, 25, 10, 0.85)';
+                ctx.fillRect(0, 0, W, H);
+                ctx.fillStyle = '#ffd700';
+                ctx.font = 'bold 22px Courier New';
+                ctx.textAlign = 'center';
+                ctx.fillText('VOLTA HAS BEEN DEFEATED!', W / 2, H / 2 - 20);
+                ctx.fillStyle = '#5cff7a';
+                ctx.font = '14px Courier New';
+                ctx.fillText(`你拯救了海伯利亞王國！ 最終得分: ${score}`, W / 2, H / 2 + 10);
+                ctx.fillStyle = '#fff';
+                ctx.fillText('按 [R] 鍵再次展開冒險', W / 2, H / 2 + 40);
+                ctx.textAlign = 'left';
+            }
+        }
+
+        // --- 遊戲主循環 ---
+        function loop() {
+            update();
+            draw();
+            requestAnimationFrame(loop);
+        }
+
+        // 啟動關卡
+        loadRoom(1);
+        requestAnimationFrame(loop);
+    </script>
+</body>
+</html>

@@ -1,0 +1,6 @@
+{
+  "name": "Conan: Hall of Volta",
+  "description": "1984 Datasoft 經典神作《Conan: Hall of Volta》復古致敬版，重現 Apple II / C64 經典野蠻人柯南冒險、迴旋刀投擲機制與伏爾塔巫師對決。",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
