@@ -19,7 +19,7 @@ export const VirtualGamepad: React.FC<VirtualGamepadProps> = ({
   isPaused,
 }) => {
   return (
-    <div id="virtual-gamepad" className="w-full max-w-[680px] mt-4 flex items-center justify-between px-2 sm:px-4 py-3 bg-[#171210] border border-[#4a3424] rounded-lg shadow-inner">
+    <div id="virtual-gamepad" data-lf="controls" className="w-full max-w-[680px] mt-4 flex items-center justify-between px-2 sm:px-4 py-3 bg-[#171210] border border-[#4a3424] rounded-lg shadow-inner">
       {/* Directional Pad */}
       <div className="flex items-center gap-2">
         <button

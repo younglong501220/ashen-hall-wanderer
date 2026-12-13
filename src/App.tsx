@@ -163,7 +163,7 @@ export default function App() {
         {/* Retro Cabinet Frame */}
         <div
           id="retro-cabinet"
-          className="relative p-2 sm:p-3.5 bg-[#22160f] border-4 border-[#5a3d28] rounded-xl shadow-[0_0_35px_rgba(0,0,0,0.95),0_0_15px_rgba(226,123,56,0.25)] flex flex-col items-center"
+          data-lf="frame" className="relative p-2 sm:p-3.5 bg-[#22160f] border-4 border-[#5a3d28] rounded-xl shadow-[0_0_35px_rgba(0,0,0,0.95),0_0_15px_rgba(226,123,56,0.25)] flex flex-col items-center"
         >
           {/* Cabinet Top Header Plate */}
           <div className="w-full flex items-center justify-between px-2 py-1 mb-2 bg-[#180f0a] border border-[#3d2719] rounded text-[11px] text-[#9c7857]">
@@ -243,7 +243,7 @@ export default function App() {
         />
 
         {/* Instructions & Keyboard Key Guide */}
-        <div className="w-full max-w-[680px] mt-3 p-3 bg-[#171210] border border-[#4a3424] rounded-lg text-xs leading-relaxed text-[#cbb494]">
+        <div data-lf="hide" className="w-full max-w-[680px] mt-3 p-3 bg-[#171210] border border-[#4a3424] rounded-lg text-xs leading-relaxed text-[#cbb494]">
           <div className="font-bold text-[#e27b38] mb-1 flex items-center justify-between">
             <span>【操作指南 (CONTROLS)】</span>
             <span className="text-[11px] text-[#8fa1b3]">支援鍵盤、觸控面板與滑鼠操作</span>
