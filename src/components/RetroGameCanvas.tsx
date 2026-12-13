@@ -106,7 +106,7 @@ class BatEntity {
   }
 }
 
-class VoltaBossEntity {
+class WarlockBossEntity {
   x: number;
   y: number;
   w: number = 22;
@@ -120,19 +120,19 @@ class VoltaBossEntity {
     this.y = y;
   }
 
-  update(conan: { x: number; y: number; w: number; h: number }, onShoot: (p: Projectile) => void) {
+  update(hero: { x: number; y: number; w: number; h: number }, onShoot: (p: Projectile) => void) {
     this.timer += 0.04;
     this.y = 70 + Math.sin(this.timer) * 35;
     this.shootCooldown--;
     if (this.shootCooldown <= 0) {
-      this.shoot(conan, onShoot);
+      this.shoot(hero, onShoot);
       this.shootCooldown = 110;
     }
   }
 
-  shoot(conan: { x: number; y: number; w: number; h: number }, onShoot: (p: Projectile) => void) {
-    const dx = conan.x + conan.w / 2 - (this.x + this.w / 2);
-    const dy = conan.y + conan.h / 2 - (this.y + this.h / 2);
+  shoot(hero: { x: number; y: number; w: number; h: number }, onShoot: (p: Projectile) => void) {
+    const dx = hero.x + hero.w / 2 - (this.x + this.w / 2);
+    const dy = hero.y + hero.h / 2 - (this.y + this.h / 2);
     const dist = Math.hypot(dx, dy);
     if (dist === 0) return;
     const spd = 2.4;
@@ -149,21 +149,23 @@ class VoltaBossEntity {
   draw(ctx: CanvasRenderingContext2D) {
     ctx.save();
     ctx.translate(this.x, this.y);
-    // Wizard robe
-    ctx.fillStyle = '#4c1e69';
+    // Warlock robe
+    ctx.fillStyle = '#2f4a3a';
     ctx.fillRect(2, 8, 18, 28);
-    // Wizard cowl / hood
-    ctx.fillStyle = '#6e2b96';
+    // Antler mask
+    ctx.fillStyle = '#d9d2b8';
     ctx.fillRect(4, 2, 14, 12);
-    // Glowing cyan eyes in darkness
-    ctx.fillStyle = '#00ffff';
+    ctx.fillRect(2, -4, 2, 6);
+    ctx.fillRect(18, -4, 2, 6);
+    // Glowing ember eyes
+    ctx.fillStyle = '#ff7a2a';
     ctx.fillRect(7, 8, 3, 2);
     ctx.fillRect(13, 8, 3, 2);
-    // Golden wizard staff
+    // Ash staff
     ctx.fillStyle = '#ffd700';
     ctx.fillRect(20, 0, 2, 34);
-    // Staff mana orb
-    ctx.fillStyle = '#00ffcc';
+    // Staff ember orb
+    ctx.fillStyle = '#ff9a3c';
     ctx.fillRect(19, -3, 4, 4);
     ctx.restore();
   }
@@ -190,8 +192,8 @@ export const RetroGameCanvas = React.forwardRef<CanvasHandle, RetroGameCanvasPro
       enemyProjectiles: [] as Projectile[],
       keyItem: null as KeyItem | null,
       exitDoor: null as ExitDoor | null,
-      volta: null as VoltaBossEntity | null,
-      conan: {
+      warlock: null as WarlockBossEntity | null,
+      hero: {
         x: 40,
         y: 200,
         w: 18,
@@ -239,7 +241,7 @@ export const RetroGameCanvas = React.forwardRef<CanvasHandle, RetroGameCanvasPro
         score: e.score,
         lives: e.lives,
         room: e.currentRoom,
-        hasKey: e.conan.hasKey,
+        hasKey: e.hero.hasKey,
         gameState: e.gameState,
       });
     }, []);
@@ -252,7 +254,7 @@ export const RetroGameCanvas = React.forwardRef<CanvasHandle, RetroGameCanvasPro
       e.bats = [];
       e.enemyProjectiles = [];
       e.weapons = [];
-      e.volta = null;
+      e.warlock = null;
 
       // Outer boundary walls and ceiling
       e.platforms.push({ x: 0, y: 0, w: 10, h: e.H });
@@ -283,10 +285,10 @@ export const RetroGameCanvas = React.forwardRef<CanvasHandle, RetroGameCanvasPro
         // Exit Gate
         e.exitDoor = { x: 430, y: 215, w: 20, h: 45, locked: true };
 
-        e.conan.reset(30, 220);
-        e.conan.hasKey = false;
+        e.hero.reset(30, 220);
+        e.hero.hasKey = false;
       } else if (roomNum === 2) {
-        // Room 2: Volta's Inner Sanctum
+        // Room 2: Warlock's Inner Sanctum
         e.platforms.push({ x: 0, y: 260, w: e.W, h: 40 });
 
         // Raised battle platforms
@@ -298,14 +300,14 @@ export const RetroGameCanvas = React.forwardRef<CanvasHandle, RetroGameCanvasPro
         e.hazards.push({ x: 140, y: 252, w: 40, h: 8 });
         e.hazards.push({ x: 300, y: 252, w: 40, h: 8 });
 
-        // Boss Volta
-        e.volta = new VoltaBossEntity(380, 70);
-        e.conan.reset(30, 220);
+        // Boss Warlock
+        e.warlock = new WarlockBossEntity(380, 70);
+        e.hero.reset(30, 220);
       }
       notifyState();
     }, [notifyState]);
 
-    const killConan = useCallback(() => {
+    const killHero = useCallback(() => {
       const e = engineRef.current;
       sfx.death();
       e.lives--;
@@ -318,13 +320,13 @@ export const RetroGameCanvas = React.forwardRef<CanvasHandle, RetroGameCanvasPro
       notifyState();
     }, [loadRoom, notifyState]);
 
-    const throwConanWeapon = useCallback(() => {
+    const throwHeroWeapon = useCallback(() => {
       const e = engineRef.current;
       if (e.gameState !== 'PLAYING') return;
       if (e.weapons.length < 2) {
-        const posX = e.conan.x + (e.conan.dir > 0 ? e.conan.w : 0);
-        const posY = e.conan.y + 12;
-        e.weapons.push(new WeaponEntity(posX, posY, e.conan.dir));
+        const posX = e.hero.x + (e.hero.dir > 0 ? e.hero.w : 0);
+        const posY = e.hero.y + 12;
+        e.weapons.push(new WeaponEntity(posX, posY, e.hero.dir));
         sfx.throw();
       }
     }, []);
@@ -358,7 +360,7 @@ export const RetroGameCanvas = React.forwardRef<CanvasHandle, RetroGameCanvasPro
         engineRef.current.keys[code] = false;
       },
       throwWeapon: () => {
-        throwConanWeapon();
+        throwHeroWeapon();
       },
       restart: () => {
         resetGame();
@@ -366,7 +368,7 @@ export const RetroGameCanvas = React.forwardRef<CanvasHandle, RetroGameCanvasPro
       togglePause: () => {
         togglePause();
       },
-    }), [throwConanWeapon, resetGame, togglePause]);
+    }), [throwHeroWeapon, resetGame, togglePause]);
 
     // Setup keyboard events
     useEffect(() => {
@@ -379,7 +381,7 @@ export const RetroGameCanvas = React.forwardRef<CanvasHandle, RetroGameCanvasPro
         }
 
         if ((e.code === 'KeyJ' || e.code === 'KeyX') && engineRef.current.gameState === 'PLAYING') {
-          throwConanWeapon();
+          throwHeroWeapon();
         }
 
         if (e.code === 'KeyP' && (engineRef.current.gameState === 'PLAYING' || engineRef.current.gameState === 'PAUSED')) {
@@ -402,7 +404,7 @@ export const RetroGameCanvas = React.forwardRef<CanvasHandle, RetroGameCanvasPro
         window.removeEventListener('keydown', handleKeyDown);
         window.removeEventListener('keyup', handleKeyUp);
       };
-    }, [throwConanWeapon, resetGame, togglePause]);
+    }, [throwHeroWeapon, resetGame, togglePause]);
 
     // Game loop
     useEffect(() => {
@@ -420,60 +422,60 @@ export const RetroGameCanvas = React.forwardRef<CanvasHandle, RetroGameCanvasPro
         if (e.gameState === 'PLAYING') {
           // Horizontal movement
           if (e.keys['KeyA'] || e.keys['ArrowLeft']) {
-            e.conan.vx = -e.conan.speed;
-            e.conan.dir = -1;
+            e.hero.vx = -e.hero.speed;
+            e.hero.dir = -1;
           } else if (e.keys['KeyD'] || e.keys['ArrowRight']) {
-            e.conan.vx = e.conan.speed;
-            e.conan.dir = 1;
+            e.hero.vx = e.hero.speed;
+            e.hero.dir = 1;
           } else {
-            e.conan.vx = 0;
+            e.hero.vx = 0;
           }
 
           // Jump
-          if ((e.keys['KeyW'] || e.keys['ArrowUp'] || e.keys['Space']) && e.conan.grounded) {
-            e.conan.vy = e.conan.jumpPower;
-            e.conan.grounded = false;
+          if ((e.keys['KeyW'] || e.keys['ArrowUp'] || e.keys['Space']) && e.hero.grounded) {
+            e.hero.vy = e.hero.jumpPower;
+            e.hero.grounded = false;
             sfx.jump();
           }
 
           // Gravity
-          e.conan.vy += 0.32;
-          if (e.conan.vy > 8) e.conan.vy = 8;
+          e.hero.vy += 0.32;
+          if (e.hero.vy > 8) e.hero.vy = 8;
 
           // X collision
-          e.conan.x += e.conan.vx;
+          e.hero.x += e.hero.vx;
           for (const p of e.platforms) {
-            if (checkRect(e.conan, p)) {
-              if (e.conan.vx > 0) e.conan.x = p.x - e.conan.w;
-              if (e.conan.vx < 0) e.conan.x = p.x + p.w;
+            if (checkRect(e.hero, p)) {
+              if (e.hero.vx > 0) e.hero.x = p.x - e.hero.w;
+              if (e.hero.vx < 0) e.hero.x = p.x + p.w;
             }
           }
 
           // Y collision
-          e.conan.y += e.conan.vy;
-          e.conan.grounded = false;
+          e.hero.y += e.hero.vy;
+          e.hero.grounded = false;
           for (const p of e.platforms) {
-            if (checkRect(e.conan, p)) {
-              if (e.conan.vy > 0) {
-                e.conan.y = p.y - e.conan.h;
-                e.conan.vy = 0;
-                e.conan.grounded = true;
-              } else if (e.conan.vy < 0) {
-                e.conan.y = p.y + p.h;
-                e.conan.vy = 0;
+            if (checkRect(e.hero, p)) {
+              if (e.hero.vy > 0) {
+                e.hero.y = p.y - e.hero.h;
+                e.hero.vy = 0;
+                e.hero.grounded = true;
+              } else if (e.hero.vy < 0) {
+                e.hero.y = p.y + p.h;
+                e.hero.vy = 0;
               }
             }
           }
 
           // Boundary bounds
-          if (e.conan.x < 0) e.conan.x = 0;
-          if (e.conan.x + e.conan.w > e.W) e.conan.x = e.W - e.conan.w;
-          if (e.conan.y > e.H) {
-            killConan();
+          if (e.hero.x < 0) e.hero.x = 0;
+          if (e.hero.x + e.hero.w > e.W) e.hero.x = e.W - e.hero.w;
+          if (e.hero.y > e.H) {
+            killHero();
           }
 
-          if (e.conan.vx !== 0 && e.conan.grounded) {
-            e.conan.animTimer += 0.15;
+          if (e.hero.vx !== 0 && e.hero.grounded) {
+            e.hero.animTimer += 0.15;
           }
 
           // Weapons
@@ -481,8 +483,8 @@ export const RetroGameCanvas = React.forwardRef<CanvasHandle, RetroGameCanvasPro
             const w = e.weapons[i];
             w.update();
 
-            // Return to Conan's hands
-            if (w.returning && checkRect(w, e.conan)) {
+            // Return to the hero's hands
+            if (w.returning && checkRect(w, e.hero)) {
               e.weapons.splice(i, 1);
               continue;
             }
@@ -510,14 +512,14 @@ export const RetroGameCanvas = React.forwardRef<CanvasHandle, RetroGameCanvasPro
               }
             }
 
-            // Hit Volta Boss
-            if (e.volta && checkRect(w, e.volta)) {
+            // Hit Warlock Boss
+            if (e.warlock && checkRect(w, e.warlock)) {
               sfx.bossHit();
-              e.volta.hp--;
+              e.warlock.hp--;
               e.score += 500;
               e.weapons.splice(i, 1);
               notifyState();
-              if (e.volta.hp <= 0) {
+              if (e.warlock.hp <= 0) {
                 sfx.win();
                 e.gameState = 'VICTORY';
                 onVictoryRef.current?.(e.score);
@@ -529,25 +531,25 @@ export const RetroGameCanvas = React.forwardRef<CanvasHandle, RetroGameCanvasPro
           // Bat movement and hazard check
           for (const b of e.bats) {
             b.update();
-            if (checkRect(e.conan, b)) {
-              killConan();
+            if (checkRect(e.hero, b)) {
+              killHero();
               break;
             }
           }
 
           // Floor hazards / spikes
           for (const h of e.hazards) {
-            if (checkRect(e.conan, h)) {
-              killConan();
+            if (checkRect(e.hero, h)) {
+              killHero();
               break;
             }
           }
 
           // Room 1: Key pickup
           if (e.currentRoom === 1 && e.keyItem && !e.keyItem.collected) {
-            if (checkRect(e.conan, e.keyItem)) {
+            if (checkRect(e.hero, e.keyItem)) {
               e.keyItem.collected = true;
-              e.conan.hasKey = true;
+              e.hero.hasKey = true;
               if (e.exitDoor) e.exitDoor.locked = false;
               e.score += 300;
               sfx.keyPickup();
@@ -557,21 +559,21 @@ export const RetroGameCanvas = React.forwardRef<CanvasHandle, RetroGameCanvasPro
 
           // Room 1: Exit to Room 2
           if (e.currentRoom === 1 && e.exitDoor && !e.exitDoor.locked) {
-            if (checkRect(e.conan, e.exitDoor)) {
+            if (checkRect(e.hero, e.exitDoor)) {
               sfx.keyPickup();
               loadRoom(2);
             }
           }
 
-          // Room 2: Volta Boss update
-          if (e.currentRoom === 2 && e.volta) {
-            e.volta.update(e.conan, (p) => {
+          // Room 2: Warlock Boss update
+          if (e.currentRoom === 2 && e.warlock) {
+            e.warlock.update(e.hero, (p) => {
               e.enemyProjectiles.push(p);
             });
 
-            // Conan touches Volta body
-            if (checkRect(e.conan, e.volta)) {
-              killConan();
+            // Hero touches Warlock body
+            if (checkRect(e.hero, e.warlock)) {
+              killHero();
             }
 
             // Enemy projectiles
@@ -587,9 +589,9 @@ export const RetroGameCanvas = React.forwardRef<CanvasHandle, RetroGameCanvasPro
                 h: ep.radius * 2,
               };
 
-              if (checkRect(e.conan, pRect)) {
+              if (checkRect(e.hero, pRect)) {
                 e.enemyProjectiles.splice(i, 1);
-                killConan();
+                killHero();
                 break;
               }
 
@@ -654,14 +656,14 @@ export const RetroGameCanvas = React.forwardRef<CanvasHandle, RetroGameCanvasPro
         // Bats
         for (const b of e.bats) b.draw(ctx);
 
-        // Volta Boss
-        if (e.currentRoom === 2 && e.volta) {
-          e.volta.draw(ctx);
+        // Warlock Boss
+        if (e.currentRoom === 2 && e.warlock) {
+          e.warlock.draw(ctx);
 
           // Boss HP Bar
           ctx.fillStyle = '#fff';
           ctx.font = '10px "Courier New", monospace';
-          ctx.fillText(`VOLTA HP: ${e.volta.hp}`, e.volta.x - 10, e.volta.y - 8);
+          ctx.fillText(`MORVAIN HP: ${e.warlock.hp}`, e.warlock.x - 10, e.warlock.y - 8);
 
           // Boss fireballs
           for (const ep of e.enemyProjectiles) {
@@ -679,40 +681,44 @@ export const RetroGameCanvas = React.forwardRef<CanvasHandle, RetroGameCanvasPro
         // Weapons
         for (const w of e.weapons) w.draw(ctx);
 
-        // Conan the Barbarian (8-bit sprite)
+        // Ash wanderer (8-bit sprite)
         ctx.save();
-        ctx.translate(Math.round(e.conan.x), Math.round(e.conan.y));
+        ctx.translate(Math.round(e.hero.x), Math.round(e.hero.y));
 
         // Head and bandana
         ctx.fillStyle = '#c88a58';
         ctx.fillRect(4, 2, 10, 8);
         ctx.fillStyle = '#3d2414';
         ctx.fillRect(3, 0, 12, 4); // Hair
-        ctx.fillStyle = '#a62b2b';
-        ctx.fillRect(3, 4, 12, 2); // Red headband
+        ctx.fillStyle = '#1f9e8f';
+        ctx.fillRect(3, 4, 12, 2); // Teal headband
+        ctx.fillRect(1, 5, 3, 2); // headband tail
 
         // Face and eye
         ctx.fillStyle = '#000';
-        if (e.conan.dir === 1) ctx.fillRect(11, 5, 2, 2);
+        if (e.hero.dir === 1) ctx.fillRect(11, 5, 2, 2);
         else ctx.fillRect(5, 5, 2, 2);
 
         // Muscular chest
+        ctx.fillStyle = '#4f7a3a';
+        ctx.fillRect(3, 10, 12, 10); // green tunic
         ctx.fillStyle = '#c88a58';
-        ctx.fillRect(3, 10, 12, 10);
-        ctx.fillStyle = '#9e673a';
-        ctx.fillRect(7, 12, 4, 6); // Abdominal shadows
+        ctx.fillRect(1, 11, 2, 7);
+        ctx.fillRect(15, 11, 2, 7); // bare forearms
+        ctx.fillStyle = '#e4d18a';
+        ctx.fillRect(7, 12, 4, 2); // tunic lacing
 
-        // Belt & barbarian kilt
+        // Belt & trousers
         ctx.fillStyle = '#3d2414';
         ctx.fillRect(3, 20, 12, 3);
-        ctx.fillStyle = '#843c16';
+        ctx.fillStyle = '#34507a';
         ctx.fillRect(4, 23, 10, 3);
 
         // Legs with run cycle
-        const step = Math.sin(e.conan.animTimer) * 3;
+        const step = Math.sin(e.hero.animTimer) * 3;
         ctx.fillStyle = '#c88a58';
-        ctx.fillRect(4, 26, 3, 3 + (e.conan.grounded ? step : 0));
-        ctx.fillRect(11, 26, 3, 3 - (e.conan.grounded ? step : 0));
+        ctx.fillRect(4, 26, 3, 3 + (e.hero.grounded ? step : 0));
+        ctx.fillRect(11, 26, 3, 3 - (e.hero.grounded ? step : 0));
         // Leather boots
         ctx.fillStyle = '#3d2414';
         ctx.fillRect(3, 28, 4, 2);
@@ -725,15 +731,15 @@ export const RetroGameCanvas = React.forwardRef<CanvasHandle, RetroGameCanvasPro
         ctx.fillRect(0, 0, e.W, 22);
         ctx.fillStyle = '#e27b38';
         ctx.font = 'bold 12px "Courier New", monospace';
-        ctx.fillText('CONAN', 14, 15);
+        ctx.fillText('KAEL', 14, 15);
 
         ctx.fillStyle = '#fff';
         ctx.fillText(`SCORE:${e.score.toString().padStart(5, '0')}`, 95, 15);
         ctx.fillText(`LIVES:${e.lives}`, 225, 15);
         ctx.fillText(`ROOM:${e.currentRoom}/2`, 310, 15);
         if (e.currentRoom === 1) {
-          ctx.fillStyle = e.conan.hasKey ? '#3bf268' : '#888';
-          ctx.fillText(`KEY:${e.conan.hasKey ? 'YES' : 'NO'}`, 400, 15);
+          ctx.fillStyle = e.hero.hasKey ? '#3bf268' : '#888';
+          ctx.fillText(`KEY:${e.hero.hasKey ? 'YES' : 'NO'}`, 400, 15);
         }
 
         // Pause overlay
@@ -757,7 +763,7 @@ export const RetroGameCanvas = React.forwardRef<CanvasHandle, RetroGameCanvasPro
           ctx.fillStyle = '#ff2b2b';
           ctx.font = 'bold 22px "Courier New", monospace';
           ctx.textAlign = 'center';
-          ctx.fillText('CONAN HAS FALLEN!', e.W / 2, e.H / 2 - 10);
+          ctx.fillText('KAEL HAS FALLEN!', e.W / 2, e.H / 2 - 10);
           ctx.font = '13px "Courier New", monospace';
           ctx.fillStyle = '#e8d4be';
           ctx.fillText('按 [R] 鍵或點擊重新挑戰神殿', e.W / 2, e.H / 2 + 20);
@@ -771,10 +777,10 @@ export const RetroGameCanvas = React.forwardRef<CanvasHandle, RetroGameCanvasPro
           ctx.fillStyle = '#ffd700';
           ctx.font = 'bold 20px "Courier New", monospace';
           ctx.textAlign = 'center';
-          ctx.fillText('VOLTA HAS BEEN DEFEATED!', e.W / 2, e.H / 2 - 22);
+          ctx.fillText('MORVAIN HAS FALLEN!', e.W / 2, e.H / 2 - 22);
           ctx.fillStyle = '#5cff7a';
           ctx.font = '13px "Courier New", monospace';
-          ctx.fillText(`你拯救了海伯利亞王國！ 最終得分: ${e.score}`, e.W / 2, e.H / 2 + 6);
+          ctx.fillText(`你熄滅了灰燼神殿的詛咒！ 最終得分: ${e.score}`, e.W / 2, e.H / 2 + 6);
           ctx.fillStyle = '#fff';
           ctx.font = '12px "Courier New", monospace';
           ctx.fillText('按 [R] 鍵再次展開冒險', e.W / 2, e.H / 2 + 35);
@@ -789,12 +795,12 @@ export const RetroGameCanvas = React.forwardRef<CanvasHandle, RetroGameCanvasPro
       return () => {
         cancelAnimationFrame(animationId);
       };
-    }, [loadRoom, killConan, notifyState]);
+    }, [loadRoom, killHero, notifyState]);
 
     return (
       <div className="relative inline-block rounded overflow-hidden select-none">
         <canvas
-          id="conan-game-canvas"
+          id="hero-game-canvas"
           ref={canvasRef}
           width={480}
           height={300}

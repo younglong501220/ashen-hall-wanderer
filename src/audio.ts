@@ -1,4 +1,4 @@
-// Retro 8-bit Web Audio Synthesizer for Conan: Hall of Volta
+// Retro 8-bit Web Audio Synthesizer for Ashen Hall
 
 class SoundEngine {
   private ctx: AudioContext | null = null;

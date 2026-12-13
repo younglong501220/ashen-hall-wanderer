@@ -9,13 +9,11 @@ import {
   VolumeX,
   Tv,
   HelpCircle,
-  Download,
   Maximize2,
   Trophy,
   Heart,
   Key,
   Flame,
-  ExternalLink,
 } from 'lucide-react';
 
 export default function App() {
@@ -26,7 +24,7 @@ export default function App() {
   const [crtFilter, setCrtFilter] = useState<boolean>(true);
   const [showManual, setShowManual] = useState<boolean>(false);
   const [highScore, setHighScore] = useState<number>(() => {
-    const saved = localStorage.getItem('conan_high_score');
+    const saved = (localStorage.getItem('ashen_hall_high_score') ?? localStorage.getItem('conan_high_score'));
     return saved ? parseInt(saved, 10) || 0 : 0;
   });
 
@@ -43,7 +41,7 @@ export default function App() {
   useEffect(() => {
     if (gameStats.score > highScore) {
       setHighScore(gameStats.score);
-      localStorage.setItem('conan_high_score', gameStats.score.toString());
+      localStorage.setItem('ashen_hall_high_score', gameStats.score.toString());
     }
   }, [gameStats.score, highScore]);
 
@@ -85,13 +83,6 @@ export default function App() {
     }
   };
 
-  const handleDownloadStandalone = () => {
-    const link = document.createElement('a');
-    link.href = '/conan_game.html';
-    link.download = 'conan_game.html';
-    link.click();
-  };
-
   return (
     <div className="min-h-screen bg-[#0d0d12] text-[#d1b88a] font-mono flex flex-col items-center justify-between p-3 sm:p-5 select-none">
       {/* Top Header & Toolbar */}
@@ -100,11 +91,11 @@ export default function App() {
           <div className="flex items-center justify-center sm:justify-start gap-2">
             <Flame className="w-6 h-6 text-[#e27b38]" />
             <h1 className="text-xl sm:text-2xl font-black text-[#e27b38] tracking-widest drop-shadow-[2px_2px_0_#000]">
-              CONAN : HALL OF VOLTA
+              灰燼神殿：流浪戰士
             </h1>
           </div>
           <p className="text-xs text-[#8fa1b3] mt-0.5 tracking-wider">
-            1984 Datasoft 經典致敬版 (Apple II / C64 Style)
+            復古 8-bit 平台冒險 · 迴旋刀 · 神殿地牢
           </p>
         </div>
 
@@ -154,18 +145,6 @@ export default function App() {
             <span>攻略手冊</span>
           </button>
 
-          {/* Download Standalone File */}
-          <button
-            id="btn-download-html"
-            type="button"
-            onClick={handleDownloadStandalone}
-            className="px-2.5 py-1.5 rounded text-xs font-mono flex items-center gap-1.5 bg-[#1e2f20] border border-[#3b6040] text-[#76df88] hover:bg-[#2a452d] transition-colors"
-            title="下載純 HTML5 單檔版 (conan_game.html)"
-          >
-            <Download className="w-4 h-4" />
-            <span className="hidden md:inline">下載單檔</span>
-          </button>
-
           {/* Fullscreen */}
           <button
             id="btn-fullscreen"
@@ -199,7 +178,7 @@ export default function App() {
                     : 'bg-red-500 shadow-[0_0_8px_#ef4444]'
                 }`}
               />
-              <span className="font-bold text-[#b5885c]">DATASOFT 1984 VINTAGE EMULATION</span>
+              <span className="font-bold text-[#b5885c]">ASHEN HALL · RETRO 8-BIT</span>
             </div>
             <div className="hidden sm:flex items-center gap-4 text-xs font-mono">
               <span className="flex items-center gap-1 text-[#ffd700]">
@@ -293,18 +272,7 @@ export default function App() {
       {/* Footer */}
       <footer className="w-full max-w-4xl mt-4 pt-3 border-t border-[#302119] flex flex-col sm:flex-row items-center justify-between text-[11px] text-[#786352] gap-2">
         <div>
-          <span>Tribute to <strong>Conan: Hall of Volta (1984, Datasoft)</strong></span>
-        </div>
-        <div className="flex items-center gap-4">
-          <a
-            href="/conan_game.html"
-            target="_blank"
-            rel="noopener noreferrer"
-            className="text-[#9e836b] hover:text-[#e27b38] flex items-center gap-1 transition-colors"
-          >
-            <span>直接在新分頁開啟單檔 HTML</span>
-            <ExternalLink className="w-3 h-3" />
-          </a>
+          <span><strong>灰燼神殿：流浪戰士</strong> · 原創復古平台冒險</span>
         </div>
       </footer>
 
